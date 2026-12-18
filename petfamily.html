@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Сегодня — PetFamily</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary-soft': '#B9F0C5',
+        'primary-tint': '#E8FFE9',
+        'light-primary': '#376948',
+        'light-on-primary': '#E8FFE9',
+        'light-primary-container': '#B9F0C5',
+        'light-on-primary-container': '#2A5B3B',
+        'light-secondary': '#9A4703',
+        'light-on-secondary': '#FFF7F5',
+        'light-secondary-container': '#FFDBC9',
+        'light-on-secondary-container': '#863C00',
+        'light-tertiary': '#576433',
+        'light-on-tertiary': '#F2FFC7',
+        'light-tertiary-container': '#EEFDBE',
+        'light-on-tertiary-container': '#566232',
+        'light-error': '#A83836',
+        'light-on-error': '#FFF7F6',
+        'light-error-container': '#FFDAD7',
+        'light-on-error-container': '#6E0A12',
+        'light-background': '#FFF8F2',
+        'light-on-background': '#383226',
+        'light-surface': '#FFF8F2',
+        'light-surface-dim': '#E4D8C8',
+        'light-surface-bright': '#FFF8F2',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FCF2E6',
+        'light-surface-container': '#F7ECDE',
+        'light-surface-container-high': '#F2E7D8',
+        'light-surface-container-highest': '#EDE1D0',
+        'light-on-surface': '#383226',
+        'light-surface-variant': '#EDE1D0',
+        'light-on-surface-variant': '#665E51',
+        'light-outline': '#83796B',
+        'light-outline-variant': '#BBB0A1',
+        'light-inverse-surface': '#110E09',
+        'light-inverse-on-surface': '#A39C93',
+        'light-inverse-primary': '#C6FED2',
+        'dark-primary': '#A7D0AF',
+        'dark-on-primary': '#23482F',
+        'dark-primary-container': '#355A40',
+        'dark-on-primary-container': '#C3EECB',
+        'dark-secondary': '#FFB68C',
+        'dark-on-secondary': '#6B2F00',
+        'dark-secondary-container': '#642B00',
+        'dark-on-secondary-container': '#FFAC7B',
+        'dark-tertiary': '#F3FFCB',
+        'dark-on-tertiary': '#576433',
+        'dark-tertiary-container': '#E3F2B4',
+        'dark-on-tertiary-container': '#4F5C2C',
+        'dark-error': '#FA746F',
+        'dark-on-error': '#490006',
+        'dark-error-container': '#871F21',
+        'dark-on-error-container': '#FF9993',
+        'dark-background': '#110E09',
+        'dark-on-background': '#F0E4D3',
+        'dark-surface': '#110E09',
+        'dark-surface-dim': '#110E09',
+        'dark-surface-bright': '#322B20',
+        'dark-surface-container-lowest': '#000000',
+        'dark-surface-container-low': '#17130C',
+        'dark-surface-container': '#1E1911',
+        'dark-surface-container-high': '#241F16',
+        'dark-surface-container-highest': '#2B251A',
+        'dark-on-surface': '#F0E4D3',
+        'dark-surface-variant': '#2B251A',
+        'dark-on-surface-variant': '#B4AA9A',
+        'dark-outline': '#7D7466',
+        'dark-outline-variant': '#4E473B',
+        'dark-inverse-surface': '#FFF8F2',
+        'dark-inverse-on-surface': '#59544D',
+        'dark-inverse-primary': '#42674C',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-screen w-full max-w-[390px] mx-auto bg-light-surface flex flex-col relative pb-36">
+
+    <header class="px-page-margin pt-gutter-xl pb-gutter-md flex items-end justify-between gap-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <span id="today-date" class="font-body text-label-md text-light-on-surface-variant">Сегодня</span>
+        <h1 class="font-headline text-headline-lg-mobile text-light-on-surface">Сегодня</h1>
+      </div>
+      <div id="progress-wrap" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low">
+        <span id="progress-counter" class="font-headline text-label-md text-light-primary tabular-nums">0 из 0 готово</span>
+      </div>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-gutter-lg flex-1">
+      <!-- Empty pet state -->
+      <section id="pet-empty-state" class="bg-light-surface-container-lowest rounded-xl p-gutter-xl shadow-[0_4px_16px_-2px_rgba(56,50,38,0.06)] flex flex-col items-center text-center gap-gutter-md">
+        <div class="w-16 h-16 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+          <span class="material-symbols-outlined text-4xl" aria-hidden="true">pets</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 class="font-headline text-title-lg text-light-on-surface">Начнём с питомца</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant">Добавьте профиль питомца, чтобы ваша семья могла вместе следить за ежедневным уходом.</p>
+        </div>
+        <button id="open-add-pet-btn" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-xl font-headline text-label-lg hover:opacity-95 active:scale-95 transition">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>Добавить питомца
+        </button>
+      </section>
+
+      <!-- Pet profile, shown after creating a profile -->
+      <section id="pet-profile" hidden aria-label="Профиль питомца">
+        <article class="w-full bg-light-surface-container-lowest rounded-xl p-gutter-lg shadow-[0_4px_16px_-2px_rgba(56,50,38,0.06)] flex items-center gap-gutter-md">
+          <div class="w-16 h-16 rounded-lg bg-light-primary-container text-light-on-primary-container shrink-0 flex items-center justify-center">
+            <span class="material-symbols-outlined text-4xl" aria-hidden="true">pets</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <h2 id="pet-name" class="font-headline text-title-md text-light-on-surface"></h2>
+            <p id="pet-details" class="font-body text-body-md text-light-on-surface-variant"></p>
+          </div>
+          <button id="edit-pet-btn" type="button" aria-label="Редактировать профиль питомца" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-primary flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Daily tasks -->
+      <section class="flex flex-col gap-gutter-md" aria-label="Список задач на сегодня">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-title-md text-light-on-surface">Задачи на день</h2>
+          <span class="font-body text-label-md text-light-on-surface-variant">Общий список</span>
+        </div>
+        <div id="task-empty-state" class="bg-light-surface-container-low rounded-xl px-gutter-lg py-gutter-xl flex flex-col items-center text-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-3xl text-light-on-surface-variant" aria-hidden="true">event_note</span>
+          <p class="font-headline text-title-md text-light-on-surface">Пока нет задач</p>
+          <p class="font-body text-body-md text-light-on-surface-variant">Добавьте первую задачу по уходу, и она появится здесь.</p>
+        </div>
+        <div id="task-list" class="flex flex-col gap-gutter-md"></div>
+      </section>
+
+      <!-- Family empty state -->
+      <section id="family" class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-title-md text-light-on-surface">Семья</h2>
+        <article class="bg-light-surface-container-lowest rounded-xl p-gutter-lg flex items-center gap-gutter-md shadow-[0_4px_16px_-2px_rgba(56,50,38,0.06)]">
+          <div class="w-12 h-12 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-2xl" aria-hidden="true">group_add</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="font-headline text-title-sm text-light-on-surface">Пока только вы</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Позже здесь можно будет подключить других участников семьи.</p>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Sticky add-task button -->
+    <div class="fixed bottom-16 left-1/2 -translate-x-1/2 w-full max-w-[390px] px-page-margin pb-gutter-md pt-gutter-sm bg-light-surface z-20">
+      <button id="open-add-task-btn" type="button" disabled class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-xl shadow-[0_6px_20px_-4px_rgba(55,105,72,0.3)] transition hover:opacity-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        <span class="font-headline text-label-lg">Добавить задачу</span>
+      </button>
+    </div>
+
+    <!-- Bottom navigation -->
+    <nav aria-label="Основная навигация" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] h-16 bg-light-surface-container-lowest border-t border-light-surface-variant px-gutter-sm grid grid-cols-4 items-center z-30">
+      <a href="#today-date" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-primary">
+        <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">today</span><span class="font-headline text-label-sm">Сегодня</span>
+      </a>
+      <a href="#task-list" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">history</span><span class="font-body text-label-sm">История</span></a>
+      <a href="#pet-profile" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">pets</span><span class="font-body text-label-sm">Питомец</span></a>
+      <a href="#family" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">group</span><span class="font-body text-label-sm">Семья</span></a>
+    </nav>
+
+    <!-- Add pet modal -->
+    <div id="add-pet-modal" hidden role="dialog" aria-modal="true" aria-labelledby="add-pet-title" class="fixed inset-0 z-40 flex items-end justify-center bg-light-inverse-surface/40">
+      <div class="w-full max-w-[390px] bg-light-surface-container-lowest rounded-t-xl p-gutter-xl flex flex-col gap-gutter-lg shadow-lg">
+        <div class="flex items-center justify-between">
+          <h2 id="add-pet-title" class="font-headline text-headline-md text-light-on-surface">Профиль питомца</h2>
+          <button id="close-add-pet-btn" type="button" aria-label="Закрыть" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <form id="add-pet-form" class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Кличка<input id="pet-name-input" required maxlength="40" placeholder="Например, Ричи" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
+          <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Вид питомца<select id="pet-type-input" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"><option value="Собака">Собака</option><option value="Кошка">Кошка</option><option value="Другое животное">Другое животное</option></select></label>
+          <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Порода <span class="text-light-on-surface-variant">(необязательно)</span><input id="pet-breed-input" maxlength="50" placeholder="Например, корги" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
+          <button type="submit" class="w-full mt-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-xl font-headline text-label-lg">Сохранить профиль</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add task modal -->
+    <div id="add-task-modal" hidden role="dialog" aria-modal="true" aria-labelledby="add-task-title" class="fixed inset-0 z-40 flex items-end justify-center bg-light-inverse-surface/40">
+      <div class="w-full max-w-[390px] bg-light-surface-container-lowest rounded-t-xl p-gutter-xl flex flex-col gap-gutter-lg shadow-lg">
+        <div class="flex items-center justify-between">
+          <h2 id="add-task-title" class="font-headline text-headline-md text-light-on-surface">Новая задача</h2>
+          <button id="close-add-task-btn" type="button" aria-label="Закрыть" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface"><span class="material-symbols-outlined">close</span></button>
+        </div>
+        <form id="add-task-form" class="flex flex-col gap-gutter-md">
+          <input id="edit-task-id" type="hidden" value="">
+          <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Название задачи<input id="new-task-name" required maxlength="80" placeholder="Например, покормить питомца" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
+          <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Время<input id="new-task-time" type="time" value="18:00" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
+          <button type="submit" class="w-full mt-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-xl font-headline text-label-lg">Сохранить задачу</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const API = '/api';
+
+      const petEmpty = $('pet-empty-state');
+      const petProfile = $('pet-profile');
+      const taskList = $('task-list');
+      const taskEmpty = $('task-empty-state');
+      const progress = $('progress-counter');
+      const addTaskButton = $('open-add-task-btn');
+      const petForm = $('add-pet-form');
+      const taskForm = $('add-task-form');
+
+      const statusInfo = {
+        pending: { label: 'Не выполнено', icon: 'radio_button_unchecked', cls: 'bg-light-surface-container text-light-on-surface-variant' },
+        claimed: { label: 'Я сделаю', icon: 'schedule', cls: 'bg-light-tertiary-container text-light-on-tertiary-container' },
+        done: { label: 'Готово', icon: 'check_circle', cls: 'bg-light-primary-container text-light-on-primary-container' }
+      };
+      const statusOrder = ['pending', 'claimed', 'done'];
+
+      const today = new Intl.DateTimeFormat('ru-RU', {
+        weekday: 'long', day: 'numeric', month: 'long'
+      }).format(new Date());
+      $('today-date').textContent = today.charAt(0).toUpperCase() + today.slice(1);
+
+      async function apiRequest(path, options = {}) {
+        const response = await fetch(`${API}${path}`, {
+          headers: { 'Content-Type': 'application/json' },
+          ...options
+        });
+
+        if (!response.ok) {
+          let message = 'Не удалось выполнить запрос';
+          try {
+            const data = await response.json();
+            message = data.detail || message;
+          } catch (_) {}
+          throw new Error(message);
+        }
+
+        if (response.status === 204) return null;
+        return response.json();
+      }
+
+      function showModal(id) { $(id).hidden = false; }
+      function hideModal(id) { $(id).hidden = true; }
+
+      $('open-add-pet-btn').addEventListener('click', () => openPetEditor(null));
+      $('edit-pet-btn').addEventListener('click', () => openPetEditor(currentPet));
+      $('close-add-pet-btn').addEventListener('click', () => hideModal('add-pet-modal'));
+      addTaskButton.addEventListener('click', () => {
+        if (!addTaskButton.disabled) openTaskEditor(null);
+      });
+      $('close-add-task-btn').addEventListener('click', () => hideModal('add-task-modal'));
+
+      let currentPet = null;
+
+      function openPetEditor(pet) {
+        $('add-pet-title').textContent = pet ? 'Редактировать профиль' : 'Профиль питомца';
+        $('pet-name-input').value = pet?.name || '';
+        $('pet-type-input').value = pet?.type || 'Собака';
+        $('pet-breed-input').value = pet?.breed || '';
+        showModal('add-pet-modal');
+      }
+
+      function openTaskEditor(task) {
+        $('add-task-title').textContent = task ? 'Редактировать задачу' : 'Новая задача';
+        $('edit-task-id').value = task ? String(task.id) : '';
+        $('new-task-name').value = task?.title || '';
+        $('new-task-time').value = task?.time || '18:00';
+        showModal('add-task-modal');
+      }
+
+      function renderPet(pet) {
+        currentPet = pet;
+        if (!pet) {
+          petEmpty.hidden = false;
+          petProfile.hidden = true;
+          addTaskButton.disabled = true;
+          return;
+        }
+
+        $('pet-name').textContent = pet.name;
+        $('pet-details').textContent = pet.breed
+          ? `${pet.type} · ${pet.breed}`
+          : pet.type;
+        petEmpty.hidden = true;
+        petProfile.hidden = false;
+        addTaskButton.disabled = false;
+      }
+
+      function updateProgress() {
+        const cards = [...taskList.querySelectorAll('.task-card')];
+        const done = cards.filter(card => card.dataset.status === 'done').length;
+        progress.textContent = `${done} из ${cards.length} готово`;
+        taskEmpty.hidden = cards.length > 0;
+      }
+
+      function renderStatus(card, status) {
+        card.dataset.status = status;
+        const info = statusInfo[status];
+        const button = card.querySelector('.status-btn');
+        button.className = `status-btn inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full ${info.cls} font-body text-label-md shrink-0 transition-colors`;
+        button.innerHTML =
+          `<span class="material-symbols-outlined text-label-lg" aria-hidden="true">${info.icon}</span>` +
+          `<span>${info.label}</span>`;
+
+        const title = card.querySelector('.task-title');
+        title.classList.toggle('line-through', status === 'done');
+        title.classList.toggle('text-light-on-surface-variant', status === 'done');
+        title.classList.toggle('text-light-on-surface', status !== 'done');
+        updateProgress();
+      }
+
+      function createTaskCard(task) {
+        const card = document.createElement('article');
+        card.className = 'task-card w-full bg-light-surface-container-lowest text-light-on-surface rounded-lg p-gutter-lg shadow-[0_4px_16px_-2px_rgba(56,50,38,0.06)] flex items-center justify-between gap-gutter-md';
+        card.dataset.id = task.id;
+
+        const content = document.createElement('div');
+        content.className = 'flex flex-col gap-gutter-xs min-w-0 flex-1';
+
+        const heading = document.createElement('h3');
+        heading.className = 'task-title font-headline text-title-md text-light-on-surface';
+        heading.textContent = task.title;
+
+        const meta = document.createElement('p');
+        meta.className = 'task-meta font-body text-body-md text-light-on-surface-variant tabular-nums';
+        meta.dataset.time = task.time || '18:00';
+        meta.textContent = `${task.time || '18:00'} · ${task.responsible || 'Не назначен'}`;
+
+        const actions = document.createElement('div');
+        actions.className = 'flex flex-col items-end gap-gutter-xs shrink-0';
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'status-btn';
+
+        const tools = document.createElement('div');
+        tools.className = 'flex items-center gap-gutter-xs';
+
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.className = 'edit-task-btn text-light-primary p-1 rounded-md';
+        editButton.setAttribute('aria-label', 'Редактировать задачу');
+        editButton.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">edit</span>';
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'delete-task-btn text-light-error p-1 rounded-md';
+        deleteButton.setAttribute('aria-label', 'Удалить задачу');
+        deleteButton.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">delete</span>';
+
+        tools.append(editButton, deleteButton);
+        actions.append(button, tools);
+        content.append(heading, meta);
+        card.append(content, actions);
+        renderStatus(card, task.status || 'pending');
+        return card;
+      }
+
+      function renderTasks(tasks) {
+        taskList.replaceChildren();
+        tasks.forEach(task => taskList.appendChild(createTaskCard(task)));
+        updateProgress();
+      }
+
+      async function loadData() {
+        const [pet, tasks] = await Promise.all([
+          apiRequest('/pet'),
+          apiRequest('/tasks')
+        ]);
+        renderPet(pet);
+        renderTasks(tasks);
+      }
+
+      petForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const pet = {
+          name: $('pet-name-input').value.trim(),
+          type: $('pet-type-input').value,
+          breed: $('pet-breed-input').value.trim()
+        };
+        if (!pet.name) return;
+
+        const submitButton = petForm.querySelector('button[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          const savedPet = await apiRequest('/pet', {
+            method: 'POST',
+            body: JSON.stringify(pet)
+          });
+          renderPet(savedPet);
+          petForm.reset();
+          hideModal('add-pet-modal');
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          submitButton.disabled = false;
+        }
+      });
+
+      taskList.addEventListener('click', async (event) => {
+        const card = event.target.closest('.task-card');
+        if (!card) return;
+
+        const editButton = event.target.closest('.edit-task-btn');
+        if (editButton) {
+          const task = {
+            id: Number(card.dataset.id),
+            title: card.querySelector('.task-title').textContent,
+            time: card.querySelector('.task-meta').dataset.time
+          };
+          openTaskEditor(task);
+          return;
+        }
+
+        const deleteButton = event.target.closest('.delete-task-btn');
+        if (deleteButton) {
+          const confirmed = confirm('Удалить эту задачу? Это действие нельзя отменить.');
+          if (!confirmed) return;
+          deleteButton.disabled = true;
+          try {
+            await apiRequest(`/tasks/${card.dataset.id}`, { method: 'DELETE' });
+            card.remove();
+            updateProgress();
+          } catch (error) {
+            alert(error.message);
+            deleteButton.disabled = false;
+          }
+          return;
+        }
+
+        const button = event.target.closest('.status-btn');
+        if (!button) return;
+
+        const current = card.dataset.status || 'pending';
+        const nextIndex = (statusOrder.indexOf(current) + 1) % statusOrder.length;
+        const nextStatus = statusOrder[nextIndex];
+
+        button.disabled = true;
+        try {
+          const updatedTask = await apiRequest(`/tasks/${card.dataset.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: nextStatus })
+          });
+          renderStatus(card, updatedTask.status);
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      taskForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const title = $('new-task-name').value.trim();
+        const time = $('new-task-time').value || '18:00';
+        const taskId = $('edit-task-id').value;
+        if (!title) return;
+
+        const submitButton = taskForm.querySelector('button[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          if (taskId) {
+            const updatedTask = await apiRequest(`/tasks/${taskId}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ title, time })
+            });
+            const card = taskList.querySelector(`.task-card[data-id="${taskId}"]`);
+            if (card) {
+              card.querySelector('.task-title').textContent = updatedTask.title;
+              const meta = card.querySelector('.task-meta');
+              meta.dataset.time = updatedTask.time || '18:00';
+              meta.textContent = `${updatedTask.time || '18:00'} · ${updatedTask.responsible || 'Не назначен'}`;
+            }
+          } else {
+            const task = await apiRequest('/tasks', {
+              method: 'POST',
+              body: JSON.stringify({ title, time })
+            });
+            taskList.appendChild(createTaskCard(task));
+            updateProgress();
+          }
+          taskForm.reset();
+          $('edit-task-id').value = '';
+          $('new-task-time').value = '18:00';
+          hideModal('add-task-modal');
+          $('add-task-title').textContent = 'Новая задача';
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          submitButton.disabled = false;
+        }
+      });
+
+      loadData().catch(error => {
+        console.error(error);
+        alert(`Не удалось загрузить данные PetFamily: ${error.message}`);
+      });
+    })();
+  </script>
+</body>
+</html>
