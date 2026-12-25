@@ -155,6 +155,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
     [hidden] { display: none !important; }
   </style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body class="bg-light-surface text-light-on-surface antialiased">
   <div class="min-h-screen w-full max-w-[390px] mx-auto bg-light-surface flex flex-col relative pb-36">
@@ -214,18 +215,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div id="task-list" class="flex flex-col gap-gutter-md"></div>
       </section>
 
-      <!-- Family empty state -->
+      <section id="history-section" class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-title-md">История</h2>
+        <div id="history-list">Пока нет записей</div>
+      </section>
       <section id="family" class="flex flex-col gap-gutter-md">
-        <h2 class="font-headline text-title-md text-light-on-surface">Семья</h2>
-        <article class="bg-light-surface-container-lowest rounded-xl p-gutter-lg flex items-center gap-gutter-md shadow-[0_4px_16px_-2px_rgba(56,50,38,0.06)]">
-          <div class="w-12 h-12 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
-            <span class="material-symbols-outlined text-2xl" aria-hidden="true">group_add</span>
-          </div>
-          <div class="flex-1 min-w-0">
-            <p class="font-headline text-title-sm text-light-on-surface">Пока только вы</p>
-            <p class="font-body text-body-sm text-light-on-surface-variant">Позже здесь можно будет подключить других участников семьи.</p>
-          </div>
-        </article>
+        <h2 class="font-headline text-title-md">Семья</h2>
+        <div id="family-info" class="bg-light-surface-container-lowest rounded-xl p-gutter-lg"></div>
+        <form id="family-create" class="flex gap-gutter-sm">
+          <input id="family-name" required maxlength="50" placeholder="Название семьи" class="min-w-0 flex-1 rounded-md border p-2">
+          <button class="bg-light-primary text-light-on-primary rounded-md p-2">Создать</button>
+        </form>
+        <form id="family-join" class="flex gap-gutter-sm">
+          <input id="invite-code" required placeholder="Код приглашения" class="min-w-0 flex-1 rounded-md border p-2">
+          <button class="bg-light-primary text-light-on-primary rounded-md p-2">Вступить</button>
+        </form>
       </section>
     </main>
 
@@ -242,7 +246,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <a href="#today-date" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-primary">
         <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">today</span><span class="font-headline text-label-sm">Сегодня</span>
       </a>
-      <a href="#task-list" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">history</span><span class="font-body text-label-sm">История</span></a>
+      <a href="#history-section" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">history</span><span class="font-body text-label-sm">История</span></a>
       <a href="#pet-profile" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">pets</span><span class="font-body text-label-sm">Питомец</span></a>
       <a href="#family" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">group</span><span class="font-body text-label-sm">Семья</span></a>
     </nav>
@@ -306,24 +310,83 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }).format(new Date());
       $('today-date').textContent = today.charAt(0).toUpperCase() + today.slice(1);
 
-      async function apiRequest(path, options = {}) {
-        const response = await fetch(`${API}${path}`, {
-          headers: { 'Content-Type': 'application/json' },
-          ...options
-        });
+      const tg = window.Telegram?.WebApp;
+      tg?.ready();
+      tg?.expand();
+      const initData = tg?.initData || '';
+      let currentFamily = null;
 
+      async function apiRequest(path, options = {}) {
+        if (!initData) throw new Error('Откройте PetFamily через Telegram, а не через браузер.');
+        const response = await fetch(`${API}${path}`, {
+          ...options,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Init-Data': initData,
+            ...(options.headers || {})
+          }
+        });
         if (!response.ok) {
-          let message = 'Не удалось выполнить запрос';
+          let message = `Ошибка ${response.status}`;
           try {
             const data = await response.json();
-            message = data.detail || message;
+            message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || message);
           } catch (_) {}
           throw new Error(message);
         }
-
-        if (response.status === 204) return null;
-        return response.json();
+        return response.status === 204 ? null : response.json();
       }
+
+      function renderFamily(data) {
+        currentFamily = data;
+        const box = $('family-info');
+        box.replaceChildren();
+        $('family-create').hidden = !!data;
+        $('family-join').hidden = !!data;
+        if (!data) {
+          box.textContent = 'Создайте семью или вступите по коду приглашения.';
+          return;
+        }
+        const title = document.createElement('strong');
+        title.textContent = data.name || 'Моя семья';
+        box.append(title);
+        const code = document.createElement('p');
+        code.textContent = `Код приглашения: ${data.invite_code || 'Не получен'}`;
+        box.append(code);
+        const members = document.createElement('p');
+        members.textContent = 'Участники: ' + (data.members || []).map(m => m.name || m.first_name || m.username || 'Участник').join(', ');
+        box.append(members);
+      }
+
+      async function loadFamily() {
+        renderFamily(await apiRequest('/family'));
+      }
+      async function loadHistory() {
+        const data = await apiRequest('/history');
+        const box = $('history-list');
+        box.replaceChildren();
+        if (!data?.length) { box.textContent = 'Пока нет записей'; return; }
+        data.forEach(item => {
+          const p = document.createElement('p');
+          p.className = 'bg-light-surface-container-lowest rounded-md p-3 mb-2';
+          p.textContent = [item.title || item.task_title || 'Задача', item.action || item.status || '', item.user_name || item.actor_name || '', item.created_at ? new Date(item.created_at).toLocaleString('ru-RU') : ''].filter(Boolean).join(' · ');
+          box.append(p);
+        });
+      }
+      $('family-create').addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+          await apiRequest('/family', {method:'POST', body:JSON.stringify({name:$('family-name').value.trim()})});
+          await loadData();
+        } catch (err) { alert(err.message); }
+      });
+      $('family-join').addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+          await apiRequest('/family/join', {method:'POST', body:JSON.stringify({invite_code:$('invite-code').value.trim()})});
+          await loadData();
+        } catch (err) { alert(err.message); }
+      });
 
       function showModal(id) { $(id).hidden = false; }
       function hideModal(id) { $(id).hidden = true; }
@@ -449,12 +512,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       async function loadData() {
+        await loadFamily();
+        if (!currentFamily) { renderPet(null); renderTasks([]); $('history-list').textContent = 'Сначала создайте семью'; return; }
         const [pet, tasks] = await Promise.all([
           apiRequest('/pet'),
           apiRequest('/tasks')
         ]);
         renderPet(pet);
         renderTasks(tasks);
+        await loadHistory();
       }
 
       petForm.addEventListener('submit', async (event) => {
@@ -507,6 +573,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             await apiRequest(`/tasks/${card.dataset.id}`, { method: 'DELETE' });
             card.remove();
             updateProgress();
+            await loadHistory();
           } catch (error) {
             alert(error.message);
             deleteButton.disabled = false;
@@ -528,6 +595,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             body: JSON.stringify({ status: nextStatus })
           });
           renderStatus(card, updatedTask.status);
+          await loadHistory();
         } catch (error) {
           alert(error.message);
         } finally {
