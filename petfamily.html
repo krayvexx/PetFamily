@@ -315,6 +315,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       tg?.expand();
       const initData = tg?.initData || '';
       let currentFamily = null;
+      let familyLoaded = false;
 
       async function apiRequest(path, options = {}) {
         if (!initData) throw new Error('Откройте PetFamily через Telegram, а не через браузер.');
@@ -337,36 +338,54 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         return response.status === 204 ? null : response.json();
       }
 
+      function getFamily(data) {
+        if (!data || typeof data !== 'object') return null;
+        if ('family' in data) return getFamily(data.family);
+        return data.id != null ? data : null;
+      }
+
       function renderFamily(data) {
-        currentFamily = data;
+        const family = getFamily(data);
+        currentFamily = family;
+        familyLoaded = true;
         const box = $('family-info');
         box.replaceChildren();
-        $('family-create').hidden = !!data;
-        $('family-join').hidden = !!data;
-        if (!data) {
+        $('family-create').hidden = !!family;
+        $('family-join').hidden = !!family;
+        if (!family) {
           box.textContent = 'Создайте семью или вступите по коду приглашения.';
           return;
         }
         const title = document.createElement('strong');
-        title.textContent = data.name || 'Моя семья';
+        title.textContent = family.name || 'Моя семья';
         box.append(title);
         const code = document.createElement('p');
-        code.textContent = `Код приглашения: ${data.invite_code || 'Не получен'}`;
+        code.textContent = `Код приглашения: ${family.invite_code || 'Не получен'}`;
         box.append(code);
         const members = document.createElement('p');
-        members.textContent = 'Участники: ' + (data.members || []).map(m => m.name || m.first_name || m.username || 'Участник').join(', ');
+        members.textContent = 'Участники: ' + (family.members || []).map(m => m.name || m.first_name || m.username || 'Участник').join(', ');
         box.append(members);
       }
 
+      function isNoFamilyError(err) {
+        return /join or create a family first/i.test(err.message);
+      }
+
       async function loadFamily() {
-        renderFamily(await apiRequest('/family'));
+        try {
+          renderFamily(await apiRequest('/family'));
+        } catch (err) {
+          if (isNoFamilyError(err)) renderFamily(null);
+          else throw err;
+        }
       }
       async function loadHistory() {
         const data = await apiRequest('/history');
         const box = $('history-list');
         box.replaceChildren();
-        if (!data?.length) { box.textContent = 'Пока нет записей'; return; }
-        data.forEach(item => {
+        const records = Array.isArray(data) ? data : (data?.history || []);
+        if (!records.length) { box.textContent = 'Пока нет записей'; return; }
+        records.forEach(item => {
           const p = document.createElement('p');
           p.className = 'bg-light-surface-container-lowest rounded-md p-3 mb-2';
           p.textContent = [item.title || item.task_title || 'Задача', item.action || item.status || '', item.user_name || item.actor_name || '', item.created_at ? new Date(item.created_at).toLocaleString('ru-RU') : ''].filter(Boolean).join(' · ');
@@ -513,15 +532,49 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       async function loadData() {
         await loadFamily();
-        if (!currentFamily) { renderPet(null); renderTasks([]); $('history-list').textContent = 'Сначала создайте семью'; return; }
-        const [pet, tasks] = await Promise.all([
-          apiRequest('/pet'),
-          apiRequest('/tasks')
-        ]);
-        renderPet(pet);
-        renderTasks(tasks);
-        await loadHistory();
+        if (!currentFamily) {
+          renderPet(null);
+          renderTasks([]);
+          $('history-list').textContent = 'Сначала создайте семью';
+          return;
+        }
+        try {
+          const [pet, tasks] = await Promise.all([
+            apiRequest('/pet'),
+            apiRequest('/tasks')
+          ]);
+          renderPet(pet?.pet !== undefined ? pet.pet : pet);
+          renderTasks(Array.isArray(tasks) ? tasks : (tasks.tasks || []));
+          await loadHistory();
+        } catch (err) {
+          if (isNoFamilyError(err)) {
+            renderFamily(null);
+            renderPet(null);
+            renderTasks([]);
+            $('history-list').textContent = 'Сначала создайте семью';
+            return;
+          }
+          throw err;
+        }
       }
+
+      document.querySelectorAll('nav a').forEach(link => {
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          const target = link.getAttribute('href') === '#pet-profile'
+            ? (currentPet ? petProfile : petEmpty)
+            : document.querySelector(link.getAttribute('href'));
+          target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          document.querySelectorAll('nav a').forEach(a => {
+            a.removeAttribute('aria-current');
+            a.classList.remove('text-light-primary');
+            a.classList.add('text-light-on-surface-variant');
+          });
+          link.setAttribute('aria-current', 'page');
+          link.classList.remove('text-light-on-surface-variant');
+          link.classList.add('text-light-primary');
+        });
+      });
 
       petForm.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -535,11 +588,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const submitButton = petForm.querySelector('button[type="submit"]');
         submitButton.disabled = true;
         try {
-          const savedPet = await apiRequest('/pet', {
+          const petResponse = await apiRequest('/pet', {
             method: 'POST',
             body: JSON.stringify(pet)
           });
-          renderPet(savedPet);
+          renderPet(petResponse?.pet !== undefined ? petResponse.pet : petResponse);
           petForm.reset();
           hideModal('add-pet-modal');
         } catch (error) {
