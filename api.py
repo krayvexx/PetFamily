@@ -1,62 +1,269 @@
+import os
+import hmac
+import hashlib
+import secrets
 from pathlib import Path
-import sqlite3
+from datetime import datetime, timezone
+from urllib.parse import parse_qsl
 
-from fastapi import FastAPI, HTTPException
+import psycopg
+from psycopg.rows import dict_row
+
+from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 
-app = FastAPI(title="PetFamily API")
+app = FastAPI(title="PetFamily API 2.0")
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "petfamily.db"
 HTML_PATH = BASE_DIR / "petfamily.html"
 
+DATABASE_URL = os.getenv("DATABASE_URL")
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+
+
+# =========================
+# DATABASE
+# =========================
 
 def get_db():
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
-    return connection
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not configured")
+
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row
+    )
 
 
 def create_tables():
-    connection = get_db()
+    queries = [
 
-    connection.execute("""
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id BIGSERIAL PRIMARY KEY,
+            telegram_id BIGINT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+
+        """
+        CREATE TABLE IF NOT EXISTS families (
+            id BIGSERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            invite_code TEXT UNIQUE NOT NULL,
+            owner_id BIGINT REFERENCES users(id),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+
+        """
+        CREATE TABLE IF NOT EXISTS family_members (
+            id BIGSERIAL PRIMARY KEY,
+            family_id BIGINT REFERENCES families(id),
+            user_id BIGINT UNIQUE REFERENCES users(id),
+            role TEXT NOT NULL DEFAULT 'member',
+            joined_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+
+        """
         CREATE TABLE IF NOT EXISTS pets (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
+            id BIGSERIAL PRIMARY KEY,
+            family_id BIGINT UNIQUE REFERENCES families(id),
             name TEXT NOT NULL,
             type TEXT NOT NULL,
             breed TEXT DEFAULT ''
         )
-    """)
+        """,
 
-    connection.execute("""
+        """
         CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id BIGSERIAL PRIMARY KEY,
+            family_id BIGINT REFERENCES families(id),
             title TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',
             responsible TEXT DEFAULT '',
-            repeat TEXT NOT NULL DEFAULT 'daily',
-            time TEXT NOT NULL DEFAULT '18:00'
+            repeat TEXT DEFAULT 'daily',
+            time TEXT DEFAULT '18:00',
+            claimed_by BIGINT REFERENCES users(id),
+            created_at TIMESTAMPTZ DEFAULT NOW()
         )
-    """)
+        """,
 
-    columns = {
-        row["name"]
-        for row in connection.execute("PRAGMA table_info(tasks)").fetchall()
-    }
-    if "time" not in columns:
-        connection.execute(
-            "ALTER TABLE tasks ADD COLUMN time TEXT NOT NULL DEFAULT '18:00'"
+        """
+        CREATE TABLE IF NOT EXISTS history (
+            id BIGSERIAL PRIMARY KEY,
+            family_id BIGINT REFERENCES families(id),
+            user_id BIGINT REFERENCES users(id),
+            task_id BIGINT,
+            action TEXT NOT NULL,
+            task_title TEXT,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """
+    ]
+
+    with get_db() as connection:
+        for query in queries:
+            connection.execute(query)
+
+
+@app.on_event("startup")
+def startup():
+    create_tables()
+
+
+# =========================
+# TELEGRAM AUTH
+# =========================
+
+def verify_telegram_data(init_data: str):
+
+    if not BOT_TOKEN:
+        raise HTTPException(
+            status_code=500,
+            detail="BOT_TOKEN is not configured"
         )
 
-    connection.execute(
-        "UPDATE tasks SET status = 'pending' WHERE status = 'not_done'"
+    data = dict(parse_qsl(init_data))
+
+    received_hash = data.pop("hash", None)
+
+    if not received_hash:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Telegram data"
+        )
+
+    data_check_string = "\n".join(
+        f"{key}={value}"
+        for key, value in sorted(data.items())
     )
 
-    connection.commit()
-    connection.close()
+    secret_key = hmac.new(
+        b"WebAppData",
+        BOT_TOKEN.encode(),
+        hashlib.sha256
+    ).digest()
+
+    calculated_hash = hmac.new(
+        secret_key,
+        data_check_string.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+    if not hmac.compare_digest(
+        calculated_hash,
+        received_hash
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Telegram verification failed"
+        )
+
+    try:
+        auth_date = int(data["auth_date"])
+    except (KeyError, ValueError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication date"
+        )
+
+    now = int(datetime.now(timezone.utc).timestamp())
+
+    if not 0 <= now - auth_date <= 86400:
+        raise HTTPException(
+            status_code=401,
+            detail="Telegram authentication expired"
+        )
+
+    import json
+
+    try:
+        return json.loads(data["user"])
+    except (KeyError, ValueError):
+        raise HTTPException(
+            status_code=401,
+            detail="Telegram user not found"
+        )
+
+
+def get_current_user(
+    x_telegram_init_data: str = Header(
+        alias="X-Telegram-Init-Data"
+    )
+):
+
+    telegram_user = verify_telegram_data(
+        x_telegram_init_data
+    )
+
+    telegram_id = telegram_user["id"]
+
+    name = telegram_user.get(
+        "first_name",
+        "Пользователь"
+    )
+
+    with get_db() as connection:
+
+        user = connection.execute(
+            """
+            INSERT INTO users (telegram_id, name)
+            VALUES (%s, %s)
+            ON CONFLICT (telegram_id)
+            DO UPDATE SET name = EXCLUDED.name
+            RETURNING *
+            """,
+            (telegram_id, name)
+        ).fetchone()
+
+        return user
+
+
+def get_family(connection, user_id):
+
+    return connection.execute(
+        """
+        SELECT f.*, fm.role
+        FROM families f
+        JOIN family_members fm
+            ON fm.family_id = f.id
+        WHERE fm.user_id = %s
+        """,
+        (user_id,)
+    ).fetchone()
+
+
+def require_family(connection, user_id):
+
+    family = get_family(connection, user_id)
+
+    if not family:
+        raise HTTPException(
+            status_code=400,
+            detail="Join or create a family first"
+        )
+
+    return family
+
+
+# =========================
+# MODELS
+# =========================
+
+class FamilyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class FamilyJoin(BaseModel):
+    invite_code: str = Field(
+        min_length=6,
+        max_length=20
+    )
 
 
 class PetCreate(BaseModel):
@@ -71,156 +278,636 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=80)
-    time: str | None = Field(default=None, max_length=5)
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80
+    )
+
+    time: str | None = Field(
+        default=None,
+        max_length=5
+    )
+
     status: str | None = None
 
 
+# =========================
+# GENERAL
+# =========================
+
 @app.get("/")
 def home():
-    return {"message": "PetFamily API is running!"}
+    return {
+        "message": "PetFamily API 2.0 is running!"
+    }
 
 
 @app.get("/app")
 def open_app():
+
     if not HTML_PATH.exists():
-        raise HTTPException(status_code=404, detail="petfamily.html not found")
+        raise HTTPException(
+            status_code=404,
+            detail="petfamily.html not found"
+        )
+
     return FileResponse(HTML_PATH)
 
 
+@app.get("/api/me")
+def get_me(
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        family = get_family(
+            connection,
+            user["id"]
+        )
+
+        return {
+            "user": user,
+            "family": family
+        }
+
+
+# =========================
+# FAMILY
+# =========================
+
+@app.get("/api/family")
+def family_info(
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        family = get_family(
+            connection,
+            user["id"]
+        )
+
+        if not family:
+            return {
+                "family": None,
+                "members": []
+            }
+
+        members = connection.execute(
+            """
+            SELECT
+                u.id,
+                u.name,
+                fm.role,
+                fm.joined_at
+            FROM family_members fm
+            JOIN users u ON u.id = fm.user_id
+            WHERE fm.family_id = %s
+            ORDER BY fm.id
+            """,
+            (family["id"],)
+        ).fetchall()
+
+        return {
+            "family": family,
+            "members": members
+        }
+
+
+@app.post("/api/family")
+def create_family(
+    data: FamilyCreate,
+    user=Depends(get_current_user)
+):
+
+    name = data.name.strip()
+
+    if not name:
+        raise HTTPException(
+            status_code=400,
+            detail="Family name is required"
+        )
+
+    with get_db() as connection:
+
+        existing = get_family(
+            connection,
+            user["id"]
+        )
+
+        if existing:
+            raise HTTPException(
+                status_code=400,
+                detail="You already have a family"
+            )
+
+        invite_code = secrets.token_hex(4).upper()
+
+        family = connection.execute(
+            """
+            INSERT INTO families
+                (name, invite_code, owner_id)
+            VALUES (%s, %s, %s)
+            RETURNING *
+            """,
+            (
+                name,
+                invite_code,
+                user["id"]
+            )
+        ).fetchone()
+
+        connection.execute(
+            """
+            INSERT INTO family_members
+                (family_id, user_id, role)
+            VALUES (%s, %s, 'owner')
+            """,
+            (
+                family["id"],
+                user["id"]
+            )
+        )
+
+        return family
+
+
+@app.post("/api/family/join")
+def join_family(
+    data: FamilyJoin,
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        existing = get_family(
+            connection,
+            user["id"]
+        )
+
+        if existing:
+            raise HTTPException(
+                status_code=400,
+                detail="You already have a family"
+            )
+
+        family = connection.execute(
+            """
+            SELECT * FROM families
+            WHERE invite_code = %s
+            """,
+            (data.invite_code.strip().upper(),)
+        ).fetchone()
+
+        if not family:
+            raise HTTPException(
+                status_code=404,
+                detail="Invalid invite code"
+            )
+
+        connection.execute(
+            """
+            INSERT INTO family_members
+                (family_id, user_id, role)
+            VALUES (%s, %s, 'member')
+            """,
+            (
+                family["id"],
+                user["id"]
+            )
+        )
+
+        return {
+            "message": "Joined successfully",
+            "family": family
+        }
+
+
+# =========================
+# PET
+# =========================
+
 @app.get("/api/pet")
-def get_pet():
-    connection = get_db()
-    pet = connection.execute(
-        "SELECT * FROM pets WHERE id = 1"
-    ).fetchone()
-    connection.close()
-    return dict(pet) if pet else None
+def get_pet(
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        family = require_family(
+            connection,
+            user["id"]
+        )
+
+        pet = connection.execute(
+            """
+            SELECT * FROM pets
+            WHERE family_id = %s
+            """,
+            (family["id"],)
+        ).fetchone()
+
+        return pet
 
 
 @app.post("/api/pet")
-def save_pet(pet: PetCreate):
+def save_pet(
+    pet: PetCreate,
+    user=Depends(get_current_user)
+):
+
     name = pet.name.strip()
     pet_type = pet.type.strip()
+
     if not name or not pet_type:
-        raise HTTPException(status_code=400, detail="Pet name and type are required")
+        raise HTTPException(
+            status_code=400,
+            detail="Pet name and type are required"
+        )
 
-    connection = get_db()
-    connection.execute("""
-        INSERT INTO pets (id, name, type, breed)
-        VALUES (1, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            name = excluded.name,
-            type = excluded.type,
-            breed = excluded.breed
-    """, (name, pet_type, pet.breed.strip()))
-    connection.commit()
+    with get_db() as connection:
 
-    saved_pet = connection.execute(
-        "SELECT * FROM pets WHERE id = 1"
-    ).fetchone()
-    connection.close()
-    return dict(saved_pet)
+        family = require_family(
+            connection,
+            user["id"]
+        )
 
+        saved_pet = connection.execute(
+            """
+            INSERT INTO pets
+                (family_id, name, type, breed)
+            VALUES (%s, %s, %s, %s)
+
+            ON CONFLICT (family_id)
+            DO UPDATE SET
+                name = EXCLUDED.name,
+                type = EXCLUDED.type,
+                breed = EXCLUDED.breed
+
+            RETURNING *
+            """,
+            (
+                family["id"],
+                name,
+                pet_type,
+                pet.breed.strip()
+            )
+        ).fetchone()
+
+        return saved_pet
+
+
+# =========================
+# TASKS
+# =========================
 
 @app.get("/api/tasks")
-def get_tasks():
-    connection = get_db()
-    tasks = connection.execute(
-        "SELECT * FROM tasks ORDER BY id DESC"
-    ).fetchall()
-    connection.close()
-    return [dict(task) for task in tasks]
+def get_tasks(
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        family = require_family(
+            connection,
+            user["id"]
+        )
+
+        tasks = connection.execute(
+            """
+            SELECT * FROM tasks
+            WHERE family_id = %s
+            ORDER BY id DESC
+            """,
+            (family["id"],)
+        ).fetchall()
+
+        return tasks
 
 
 @app.post("/api/tasks")
-def add_task(task: TaskCreate):
+def add_task(
+    task: TaskCreate,
+    user=Depends(get_current_user)
+):
+
     title = task.title.strip()
+
     if not title:
-        raise HTTPException(status_code=400, detail="Task title cannot be empty")
+        raise HTTPException(
+            status_code=400,
+            detail="Task title cannot be empty"
+        )
 
-    connection = get_db()
-    pet = connection.execute(
-        "SELECT id FROM pets WHERE id = 1"
-    ).fetchone()
-    if not pet:
-        connection.close()
-        raise HTTPException(status_code=400, detail="Create a pet profile first")
+    with get_db() as connection:
 
-    cursor = connection.execute(
-        "INSERT INTO tasks (title, status, time) VALUES (?, 'pending', ?)",
-        (title, task.time)
-    )
-    connection.commit()
+        family = require_family(
+            connection,
+            user["id"]
+        )
 
-    saved_task = connection.execute(
-        "SELECT * FROM tasks WHERE id = ?", (cursor.lastrowid,)
-    ).fetchone()
-    connection.close()
-    return dict(saved_task)
+        pet = connection.execute(
+            """
+            SELECT id FROM pets
+            WHERE family_id = %s
+            """,
+            (family["id"],)
+        ).fetchone()
+
+        if not pet:
+            raise HTTPException(
+                status_code=400,
+                detail="Create a pet profile first"
+            )
+
+        saved_task = connection.execute(
+            """
+            INSERT INTO tasks
+                (family_id, title, status, time)
+            VALUES (%s, %s, 'pending', %s)
+            RETURNING *
+            """,
+            (
+                family["id"],
+                title,
+                task.time
+            )
+        ).fetchone()
+
+        connection.execute(
+            """
+            INSERT INTO history
+                (family_id, user_id, task_id,
+                 action, task_title)
+            VALUES (%s, %s, %s, 'created', %s)
+            """,
+            (
+                family["id"],
+                user["id"],
+                saved_task["id"],
+                title
+            )
+        )
+
+        return saved_task
 
 
 @app.patch("/api/tasks/{task_id}")
-def update_task(task_id: int, update: TaskUpdate):
-    changes = update.dict(exclude_unset=True)
+def update_task(
+    task_id: int,
+    update: TaskUpdate,
+    user=Depends(get_current_user)
+):
+
+    changes = update.model_dump(
+        exclude_unset=True
+    )
 
     if not changes:
-        raise HTTPException(status_code=400, detail="No changes provided")
+        raise HTTPException(
+            status_code=400,
+            detail="No changes provided"
+        )
 
     if "title" in changes:
         title = (changes["title"] or "").strip()
+
         if not title:
-            raise HTTPException(status_code=400, detail="Task title cannot be empty")
+            raise HTTPException(
+                status_code=400,
+                detail="Task title cannot be empty"
+            )
+
         changes["title"] = title
 
-    if "status" in changes and changes["status"] not in {"pending", "claimed", "done"}:
-        raise HTTPException(status_code=400, detail="Invalid task status")
+    if "status" in changes:
+
+        if changes["status"] not in {
+            "pending",
+            "claimed",
+            "done",
+            "need_help"
+        }:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid task status"
+            )
 
     if "time" in changes:
-        time_value = changes["time"] or ""
-        if len(time_value) != 5 or time_value[2] != ":":
-            raise HTTPException(status_code=400, detail="Time must use HH:MM format")
-        changes["time"] = time_value
 
-    allowed_columns = {"title", "time", "status"}
-    if not set(changes).issubset(allowed_columns):
-        raise HTTPException(status_code=400, detail="Invalid fields")
+        try:
+            datetime.strptime(
+                changes["time"],
+                "%H:%M"
+            )
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid time"
+            )
 
-    assignments = ", ".join(f"{column} = ?" for column in changes)
-    values = list(changes.values()) + [task_id]
+    allowed = {
+        "title",
+        "time",
+        "status"
+    }
 
-    connection = get_db()
-    cursor = connection.execute(
-        f"UPDATE tasks SET {assignments} WHERE id = ?",
-        values
-    )
-    connection.commit()
+    if not set(changes).issubset(allowed):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid fields"
+        )
 
-    if cursor.rowcount == 0:
-        connection.close()
-        raise HTTPException(status_code=404, detail="Task not found")
+    with get_db() as connection:
 
-    task = connection.execute(
-        "SELECT * FROM tasks WHERE id = ?", (task_id,)
-    ).fetchone()
-    connection.close()
-    return dict(task)
+        family = require_family(
+            connection,
+            user["id"]
+        )
+
+        task = connection.execute(
+            """
+            SELECT * FROM tasks
+            WHERE id = %s AND family_id = %s
+            FOR UPDATE
+            """,
+            (
+                task_id,
+                family["id"]
+            )
+        ).fetchone()
+
+        if not task:
+            raise HTTPException(
+                status_code=404,
+                detail="Task not found"
+            )
+
+        assignments = [
+            f"{column} = %s"
+            for column in changes
+        ]
+
+        values = list(changes.values())
+
+        if "status" in changes:
+
+            status = changes["status"]
+
+            if status == "claimed":
+
+                if task["status"] not in {
+                    "pending",
+                    "need_help"
+                }:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Task is already claimed or completed"
+                    )
+
+                assignments.append(
+                    "claimed_by = %s"
+                )
+                values.append(user["id"])
+
+                assignments.append(
+                    "responsible = %s"
+                )
+                values.append(user["name"])
+
+            elif status in {
+                "pending",
+                "need_help"
+            }:
+
+                assignments.append(
+                    "claimed_by = NULL"
+                )
+
+                assignments.append(
+                    "responsible = ''"
+                )
+
+        values.extend([
+            task_id,
+            family["id"]
+        ])
+
+        saved_task = connection.execute(
+            f"""
+            UPDATE tasks
+            SET {", ".join(assignments)}
+            WHERE id = %s AND family_id = %s
+            RETURNING *
+            """,
+            values
+        ).fetchone()
+
+        if "status" in changes:
+
+            connection.execute(
+                """
+                INSERT INTO history
+                    (family_id, user_id, task_id,
+                     action, task_title)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (
+                    family["id"],
+                    user["id"],
+                    task_id,
+                    changes["status"],
+                    saved_task["title"]
+                )
+            )
+
+        return saved_task
 
 
 @app.delete("/api/tasks/{task_id}")
-def delete_task(task_id: int):
-    connection = get_db()
-    cursor = connection.execute(
-        "DELETE FROM tasks WHERE id = ?", (task_id,)
-    )
-    connection.commit()
-    deleted = cursor.rowcount
-    connection.close()
+def delete_task(
+    task_id: int,
+    user=Depends(get_current_user)
+):
 
-    if deleted == 0:
-        raise HTTPException(status_code=404, detail="Task not found")
+    with get_db() as connection:
 
-    return {"message": "Task deleted!"}
+        family = require_family(
+            connection,
+            user["id"]
+        )
+
+        task = connection.execute(
+            """
+            DELETE FROM tasks
+            WHERE id = %s AND family_id = %s
+            RETURNING *
+            """,
+            (
+                task_id,
+                family["id"]
+            )
+        ).fetchone()
+
+        if not task:
+            raise HTTPException(
+                status_code=404,
+                detail="Task not found"
+            )
+
+        connection.execute(
+            """
+            INSERT INTO history
+                (family_id, user_id, task_id,
+                 action, task_title)
+            VALUES (%s, %s, %s, 'deleted', %s)
+            """,
+            (
+                family["id"],
+                user["id"],
+                task_id,
+                task["title"]
+            )
+        )
+
+        return {
+            "message": "Task deleted!"
+        }
 
 
-create_tables()
+# =========================
+# HISTORY
+# =========================
+
+@app.get("/api/history")
+def get_history(
+    user=Depends(get_current_user)
+):
+
+    with get_db() as connection:
+
+        family = require_family(
+            connection,
+            user["id"]
+        )
+
+        history = connection.execute(
+            """
+            SELECT
+                h.id,
+                h.action,
+                h.task_title,
+                h.created_at,
+                u.name AS user_name
+            FROM history h
+            JOIN users u ON u.id = h.user_id
+            WHERE h.family_id = %s
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 100
+            """,
+            (family["id"],)
+        ).fetchall()
+
+        return history
