@@ -363,7 +363,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         code.textContent = `Код приглашения: ${family.invite_code || 'Не получен'}`;
         box.append(code);
         const members = document.createElement('p');
-        members.textContent = 'Участники: ' + (family.members || []).map(m => m.name || m.first_name || m.username || 'Участник').join(', ');
+        const memberNames = (Array.isArray(data?.members) ? data.members : []).map(m => (m.name || 'Участник') + (m.role === 'owner' ? ' (Владелец)' : ' (Участник)'));
+        members.textContent = memberNames.length ? 'Участники: ' + memberNames.join(', ') : 'Участники пока не загружены';
         box.append(members);
       }
 
