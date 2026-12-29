@@ -472,7 +472,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       function hideModal(id) { $(id).hidden = true; }
 
       $('open-add-pet-btn').addEventListener('click', () => openPetEditor(null));
-      $('edit-pet-btn').addEventListener('click', () => openPetEditor(currentPet));
+      $('edit-pet-btn').addEventListener('click', () => {   switchTab('pet');   if (currentPet) openPetEditor(currentPet); });
       $('close-add-pet-btn').addEventListener('click', () => hideModal('add-pet-modal'));
       addTaskButton.addEventListener('click', () => {
         if (!addTaskButton.disabled) openTaskEditor(null);
@@ -733,6 +733,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             body: JSON.stringify({ status: nextStatus })
           });
           renderStatus(card, updatedTask.status);
+          
+          const meta = card.querySelector('.task-meta');
+          const time = updatedTask.time || '18:00';
+          meta.dataset.time = time;
+          meta.textContent = ${time} · ${updatedTask.responsible || 'Не назначен'};
+          
           await loadHistory();
         } catch (error) {
           alert(error.message);
