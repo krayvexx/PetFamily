@@ -75,7 +75,9 @@ def create_tables():
             family_id BIGINT UNIQUE REFERENCES families(id),
             name TEXT NOT NULL,
             type TEXT NOT NULL,
-            breed TEXT DEFAULT ''
+            breed TEXT DEFAULT '',
+            birth_year INTEGER,
+            notes TEXT DEFAULT ''
         )
         """,
 
@@ -109,6 +111,8 @@ def create_tables():
     with get_db() as connection:
         for query in queries:
             connection.execute(query)
+        connection.execute("ALTER TABLE pets ADD COLUMN IF NOT EXISTS birth_year INTEGER")
+        connection.execute("ALTER TABLE pets ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT ''")
 
 
 @app.on_event("startup")
@@ -270,6 +274,8 @@ class PetCreate(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     type: str = Field(min_length=1, max_length=40)
     breed: str = Field(default="", max_length=50)
+    birth_year: int | None = Field(default=None, ge=1900, le=2100)
+    notes: str = Field(default="", max_length=1000)
 
 
 class TaskCreate(BaseModel):
@@ -537,14 +543,16 @@ def save_pet(
         saved_pet = connection.execute(
             """
             INSERT INTO pets
-                (family_id, name, type, breed)
-            VALUES (%s, %s, %s, %s)
+                (family_id, name, type, breed, birth_year, notes)
+            VALUES (%s, %s, %s, %s, %s, %s)
 
             ON CONFLICT (family_id)
             DO UPDATE SET
                 name = EXCLUDED.name,
                 type = EXCLUDED.type,
-                breed = EXCLUDED.breed
+                breed = EXCLUDED.breed,
+                birth_year = EXCLUDED.birth_year,
+                notes = EXCLUDED.notes
 
             RETURNING *
             """,
@@ -552,7 +560,9 @@ def save_pet(
                 family["id"],
                 name,
                 pet_type,
-                pet.breed.strip()
+                pet.breed.strip(),
+                pet.birth_year,
+                pet.notes.strip()
             )
         ).fetchone()
 
