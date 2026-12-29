@@ -281,8 +281,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <form id="add-task-form" class="flex flex-col gap-gutter-md">
           <input id="edit-task-id" type="hidden" value="">
+          <label id="task-template-wrap" class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Шаблон (необязательно)
+            <select id="task-template" class="w-full rounded-md border border-light-outline-variant bg-light-surface p-2">
+              <option value="">Своя задача</option>
+              <option>Покормить питомца</option><option>Сменить воду</option><option>Погулять с питомцем</option><option>Убрать место питомца</option><option>Поиграть с питомцем</option><option>Расчесать питомца</option><option>Помыть миску</option><option>Проверить состояние питомца</option>
+            </select>
+          </label>
           <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Название задачи<input id="new-task-name" required maxlength="80" placeholder="Например, покормить питомца" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
           <label class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Время<input id="new-task-time" type="time" value="18:00" class="w-full rounded-md border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-body-md text-light-on-surface"></label>
+          <label id="task-repeat-wrap" class="flex flex-col gap-gutter-xs font-body text-label-md text-light-on-surface-variant">Повторение
+            <select id="task-repeat" class="w-full rounded-md border border-light-outline-variant bg-light-surface p-2"><option value="daily">Каждые 24 часа</option><option value="once">Один раз</option></select>
+          </label>
           <button type="submit" class="w-full mt-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-xl font-headline text-label-lg">Сохранить задачу</button>
         </form>
       </div>
@@ -309,6 +318,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         done: { label: 'Готово', icon: 'check_circle', cls: 'bg-light-primary-container text-light-on-primary-container' }
       };
       const statusOrder = ['pending', 'claimed', 'done'];
+      const actionLabels = {created:'Создано', claimed:'Я сделаю', done:'Готово', pending:'Не выполнено', need_help:'Нужна помощь', deleted:'Удалено'};
+      const dateTime = value => value ? new Date(value).toLocaleString('ru-RU') : 'Неизвестно';
 
       const today = new Intl.DateTimeFormat('ru-RU', {
         weekday: 'long', day: 'numeric', month: 'long'
@@ -371,6 +382,36 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const memberNames = (Array.isArray(data?.members) ? data.members : []).map(m => (m.name || 'Участник') + (m.role === 'owner' ? ' (Владелец)' : ' (Участник)'));
         members.textContent = memberNames.length ? 'Участники: ' + memberNames.join(', ') : 'Участники пока не загружены';
         box.append(members);
+        if (family.role === 'owner') {
+          const controls = document.createElement('div');
+          controls.className = 'flex gap-3 mt-3';
+          const rename = document.createElement('button');
+          rename.type = 'button';
+          rename.className = 'text-light-primary';
+          rename.textContent = 'Переименовать';
+          rename.onclick = async () => {
+            const name = prompt('Новое название семьи:', family.name);
+            if (name === null) return;
+            if (!name.trim()) { alert('Введите название'); return; }
+            rename.disabled = true;
+            try { await apiRequest('/family', {method:'PATCH', body:JSON.stringify({name:name.trim()})}); await loadFamily(); }
+            catch (err) { alert(err.message); }
+            finally { rename.disabled = false; }
+          };
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'text-light-error';
+          remove.textContent = 'Удалить семью';
+          remove.onclick = async () => {
+            if (!confirm('Удалить семью «' + family.name + '» вместе с питомцем, задачами и историей? Это действие необратимо.')) return;
+            remove.disabled = true;
+            try { await apiRequest('/family', {method:'DELETE'}); await loadData(); }
+            catch (err) { alert(err.message); }
+            finally { remove.disabled = false; }
+          };
+          controls.append(rename, remove);
+          box.append(controls);
+        }
       }
 
       function isNoFamilyError(err) {
@@ -392,10 +433,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const records = Array.isArray(data) ? data : (data?.history || []);
         if (!records.length) { box.textContent = 'Пока нет записей'; return; }
         records.forEach(item => {
-          const p = document.createElement('p');
-          p.className = 'bg-light-surface-container-lowest rounded-md p-3 mb-2';
-          p.textContent = [item.title || item.task_title || 'Задача', item.action || item.status || '', item.user_name || item.actor_name || '', item.created_at ? new Date(item.created_at).toLocaleString('ru-RU') : ''].filter(Boolean).join(' · ');
-          box.append(p);
+          const card = document.createElement('article');
+          if (item.action === 'archived') {
+            card.className = 'bg-stone-200 text-stone-700 rounded-lg p-4 mb-2 border border-stone-300';
+            const title = document.createElement('h3');
+            title.className = 'font-headline text-title-md';
+            title.textContent = item.task_title || 'Задача';
+            const state = document.createElement('p');
+            state.className = 'font-body text-body-md mt-1';
+            state.textContent = 'В архиве · ' + (statusInfo[item.task_status]?.label || item.task_status || 'Неизвестно') + (item.task_time ? ' · ' + item.task_time : '');
+            const dates = document.createElement('p');
+            dates.className = 'text-label-md mt-1';
+            dates.textContent = 'Создано: ' + dateTime(item.task_created_at) + ' · В архиве: ' + dateTime(item.task_closed_at || item.created_at);
+            card.append(title, state, dates);
+          } else {
+            card.className = 'bg-light-surface-container-lowest rounded-md p-3 mb-2';
+            card.textContent = [item.task_title || 'Задача', actionLabels[item.action] || item.action || '', item.user_name || '', dateTime(item.created_at)].filter(Boolean).join(' · ');
+          }
+          box.append(card);
         });
       }
       $('family-create').addEventListener('submit', async e => {
@@ -462,8 +517,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         $('edit-task-id').value = task ? String(task.id) : '';
         $('new-task-name').value = task?.title || '';
         $('new-task-time').value = task?.time || '18:00';
+        $('task-template').value = '';
+        $('task-template-wrap').hidden = !!task;
+        $('task-repeat-wrap').hidden = !!task;
+        $('task-repeat').value = 'daily';
         showModal('add-task-modal');
       }
+
+      $('task-template').addEventListener('change', () => {
+        if ($('task-template').value) $('new-task-name').value = $('task-template').value;
+      });
 
       function renderPet(pet) {
         currentPet = pet;
@@ -683,6 +746,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const title = $('new-task-name').value.trim();
         const time = $('new-task-time').value || '18:00';
         const taskId = $('edit-task-id').value;
+        const repeat = $('task-repeat').value;
         if (!title) return;
 
         const submitButton = taskForm.querySelector('button[type="submit"]');
@@ -703,16 +767,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           } else {
             const task = await apiRequest('/tasks', {
               method: 'POST',
-              body: JSON.stringify({ title, time })
+              body: JSON.stringify({ title, time, repeat })
             });
-            taskList.appendChild(createTaskCard(task));
-            updateProgress();
+            renderTasks(await apiRequest('/tasks'));
           }
           taskForm.reset();
           $('edit-task-id').value = '';
           $('new-task-time').value = '18:00';
           hideModal('add-task-modal');
           $('add-task-title').textContent = 'Новая задача';
+          await loadHistory();
         } catch (error) {
           alert(error.message);
         } finally {

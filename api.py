@@ -113,6 +113,10 @@ def create_tables():
             connection.execute(query)
         connection.execute("ALTER TABLE pets ADD COLUMN IF NOT EXISTS birth_year INTEGER")
         connection.execute("ALTER TABLE pets ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT ''")
+        connection.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS task_time TEXT")
+        connection.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS task_status TEXT")
+        connection.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS task_created_at TIMESTAMPTZ")
+        connection.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS task_closed_at TIMESTAMPTZ")
 
 
 @app.on_event("startup")
@@ -263,6 +267,10 @@ class FamilyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=40)
 
 
+class FamilyRename(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
 class FamilyJoin(BaseModel):
     invite_code: str = Field(
         min_length=6,
@@ -281,6 +289,7 @@ class PetCreate(BaseModel):
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     time: str = Field(default="18:00", max_length=5)
+    repeat: str = Field(default="daily", pattern="^(daily|once)$")
 
 
 class TaskUpdate(BaseModel):
@@ -491,6 +500,31 @@ def join_family(
         }
 
 
+@app.patch("/api/family")
+def rename_family(data: FamilyRename, user=Depends(get_current_user)):
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Family name is required")
+    with get_db() as connection:
+        family = require_family(connection, user["id"])
+        if family["owner_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Only the owner can rename the family")
+        return connection.execute("UPDATE families SET name = %s WHERE id = %s RETURNING *", (name, family["id"])).fetchone()
+
+
+@app.delete("/api/family")
+def remove_family(user=Depends(get_current_user)):
+    with get_db() as connection:
+        family = require_family(connection, user["id"])
+        if family["owner_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Only the owner can delete the family")
+        fid = family["id"]
+        for table in ("history", "tasks", "pets", "family_members"):
+            connection.execute(f"DELETE FROM {table} WHERE family_id = %s", (fid,))
+        connection.execute("DELETE FROM families WHERE id = %s", (fid,))
+        return {"message": "Family deleted"}
+
+
 # =========================
 # PET
 # =========================
@@ -573,6 +607,31 @@ def save_pet(
 # TASKS
 # =========================
 
+def archive_expired_tasks(connection, family_id):
+    # Row locks prevent two simultaneous requests from archiving the same task twice.
+    expired = connection.execute("""
+        SELECT * FROM tasks
+        WHERE family_id = %s AND created_at <= NOW() - INTERVAL '24 hours'
+        FOR UPDATE
+    """, (family_id,)).fetchall()
+    for task in expired:
+        connection.execute("""
+            INSERT INTO history
+                (family_id, user_id, task_id, action, task_title,
+                 task_time, task_status, task_created_at, task_closed_at)
+            VALUES (%s, NULL, %s, 'archived', %s, %s, %s, %s, NOW())
+        """, (family_id, task["id"], task["title"], task["time"],
+              task["status"], task["created_at"]))
+        if task["repeat"] == "daily":
+            connection.execute("""
+                UPDATE tasks SET status='pending', claimed_by=NULL,
+                    responsible='', created_at=NOW()
+                WHERE id=%s
+            """, (task["id"],))
+        else:
+            connection.execute("DELETE FROM tasks WHERE id=%s", (task["id"],))
+
+
 @app.get("/api/tasks")
 def get_tasks(
     user=Depends(get_current_user)
@@ -585,6 +644,7 @@ def get_tasks(
             user["id"]
         )
 
+        archive_expired_tasks(connection, family["id"])
         tasks = connection.execute(
             """
             SELECT * FROM tasks
@@ -606,10 +666,11 @@ def add_task(
     title = task.title.strip()
 
     if not title:
-        raise HTTPException(
-            status_code=400,
-            detail="Task title cannot be empty"
-        )
+        raise HTTPException(status_code=400, detail="Task title cannot be empty")
+    try:
+        datetime.strptime(task.time, "%H:%M")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid time")
 
     with get_db() as connection:
 
@@ -635,14 +696,15 @@ def add_task(
         saved_task = connection.execute(
             """
             INSERT INTO tasks
-                (family_id, title, status, time)
-            VALUES (%s, %s, 'pending', %s)
+                (family_id, title, status, time, repeat)
+            VALUES (%s, %s, 'pending', %s, %s)
             RETURNING *
             """,
             (
                 family["id"],
                 title,
-                task.time
+                task.time,
+                task.repeat
             )
         ).fetchone()
 
@@ -737,6 +799,7 @@ def update_task(
             user["id"]
         )
 
+        archive_expired_tasks(connection, family["id"])
         task = connection.execute(
             """
             SELECT * FROM tasks
@@ -849,6 +912,7 @@ def delete_task(
             user["id"]
         )
 
+        archive_expired_tasks(connection, family["id"])
         task = connection.execute(
             """
             DELETE FROM tasks
@@ -903,6 +967,7 @@ def get_history(
             user["id"]
         )
 
+        archive_expired_tasks(connection, family["id"])
         history = connection.execute(
             """
             SELECT
@@ -910,9 +975,13 @@ def get_history(
                 h.action,
                 h.task_title,
                 h.created_at,
+                h.task_time,
+                h.task_status,
+                h.task_created_at,
+                h.task_closed_at,
                 u.name AS user_name
             FROM history h
-            JOIN users u ON u.id = h.user_id
+            LEFT JOIN users u ON u.id = h.user_id
             WHERE h.family_id = %s
             ORDER BY h.created_at DESC, h.id DESC
             LIMIT 100
