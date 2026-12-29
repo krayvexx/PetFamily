@@ -737,7 +737,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           const meta = card.querySelector('.task-meta');
           const time = updatedTask.time || '18:00';
           meta.dataset.time = time;
-          meta.textContent = ${time} · ${updatedTask.responsible || 'Не назначен'};
+          meta.textContent = `${time} · ${updatedTask.responsible || 'Не назначен'}`;
           
           await loadHistory();
         } catch (error) {
